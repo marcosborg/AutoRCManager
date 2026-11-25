@@ -9,6 +9,16 @@
                         {{ trans('global.edit') }} {{ trans('cruds.client.title_singular') }}
                     </div>
                     <div class="panel-body">
+                        @php($buyerMissing = \App\Support\BuyerDataReview::missing($client->getAttributes()))
+                        <div class="alert alert-info" data-buyer-data-review>
+                            <strong>Conferência dos dados do cliente</strong>
+                            @if(count($buyerMissing))
+                                <p>Por preencher: {{ implode(', ', $buyerMissing) }}.</p>
+                            @else
+                                <p>Nome, NIF e morada estão preenchidos.</p>
+                            @endif
+                            <p>Confirme os dados com o cliente antes de preparar os documentos. Esta conferência não valida o NIF nem substitui a verificação documental. O aviso reflete os dados já guardados e não impede a gravação.</p>
+                        </div>
                         <form method="POST" action="{{ route('admin.clients.update', [$client->id]) }}"
                             enctype="multipart/form-data">
                             @method('PUT')
