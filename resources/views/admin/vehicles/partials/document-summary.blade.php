@@ -7,6 +7,9 @@
     ];
     $davCount = \App\Support\VehicleDocuments::count($vehicle, 'dav');
 @endphp
+@can('sale_access')
+<p><a class="btn btn-default" href="{{ route('admin.vehicles.documents.invoice-recipient', $vehicle) }}">Comprador, destinatário e fatura de venda</a></p>
+@endcan
 <section class="panel panel-default" aria-labelledby="document-summary-title" id="document-summary">
     <div class="panel-heading"><h5 id="document-summary-title" style="margin: 0;">Resumo da documentação guardada</h5></div>
     <div class="panel-body">
