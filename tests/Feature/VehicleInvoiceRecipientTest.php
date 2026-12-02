@@ -75,6 +75,22 @@ class VehicleInvoiceRecipientTest extends TestCase
         $this->postJson($this->url($v), ['mode' => 'buyer'])->assertUnprocessable();
     }
 
+    public function test_single_choice_saves_client_without_a_buyer_and_preserves_vehicle(): void
+    {
+        $this->login(); $v = $this->vehicle(); $v->update(['client_id' => null]);
+        $before = $v->fresh()->getAttributes();
+        $client = Client::create(['name' => 'Chosen invoice recipient']);
+        $this->get($this->url($v))->assertOk()->assertDontSee('value="buyer"', false);
+        $this->post($this->url($v), ['recipient_choice' => 'client:'.$client->id, 'mode' => 'buyer'])
+            ->assertSessionHasNoErrors()->assertRedirect($this->url($v));
+        $this->assertEquals($client->id, VehicleInvoiceRecipient::where('vehicle_id', $v->id)->firstOrFail()->client_id);
+        $this->assertSame($before, $v->fresh()->getAttributes());
+        $this->get($this->url($v))->assertOk()->assertSee('Chosen invoice recipient');
+        $this->postJson($this->url($v), ['recipient_choice' => 'client:invalid'])->assertUnprocessable();
+        $this->post($this->url($v), ['recipient_choice' => 'unconfirmed'])->assertSessionHasNoErrors();
+        $this->assertNull(VehicleInvoiceRecipient::where('vehicle_id', $v->id)->firstOrFail()->client_id);
+    }
+
     public function test_permissions_apply_to_read_write_and_api(): void
     {
         $v = $this->vehicle();

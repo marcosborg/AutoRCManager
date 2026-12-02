@@ -20,20 +20,25 @@
         @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
         <form method="POST" action="{{ route('admin.vehicles.documents.invoice-recipient.store', $vehicle) }}">
             @csrf
+            @php
+                $choice = old('recipient_choice', $recipient?->client_id ? 'client:'.$recipient->client_id : 'unconfirmed');
+            @endphp
             <div class="form-group">
-                <label for="recipient-mode">Indicar destinatário</label>
-                <select class="form-control" id="recipient-mode" name="mode">
-                    @foreach(['unconfirmed' => 'Por confirmar', 'buyer' => 'Confirmar o comprador atual como destinatário', 'other' => 'Escolher nos clientes'] as $value => $label)
-                        <option value="{{ $value }}" {{ old('mode', $recipient?->client_id ? 'other' : 'unconfirmed') === $value ? 'selected' : '' }}>{{ $label }}</option>
-                    @endforeach
+                <label for="invoice-recipient-client">Destinatário da fatura</label>
+                <select class="form-control select2" name="recipient_choice" id="invoice-recipient-client">
+                    <option value="unconfirmed" {{ $choice === 'unconfirmed' ? 'selected' : '' }}>Por confirmar</option>
+                    @if($vehicle->client && !$vehicle->client->trashed())
+                        <option value="buyer" {{ $choice === 'buyer' ? 'selected' : '' }}>Usar comprador atual — {{ $vehicle->client->name }}</option>
+                    @endif
+                    <optgroup label="Escolher nos clientes">
+                        @foreach($clients as $client)
+                            <option value="client:{{ $client->id }}" {{ $choice === 'client:'.$client->id ? 'selected' : '' }}>{{ $client->name }}</option>
+                        @endforeach
+                    </optgroup>
                 </select>
-            </div>
-            <div class="form-group">
-                <label for="invoice-recipient-client">Cliente destinatário (ao escolher nos clientes)</label>
-                <select class="form-control select2" name="client_id" id="invoice-recipient-client">
-                    <option value="">Escolher cliente</option>
-                    @foreach($clients as $client)<option value="{{ $client->id }}" {{ (string) old('client_id', $recipient?->client_id) === (string) $client->id ? 'selected' : '' }}>{{ $client->name }}</option>@endforeach
-                </select>
+                @unless($vehicle->client && !$vehicle->client->trashed())
+                    <p class="help-block">Esta viatura não tem comprador ativo identificado. Pode escolher diretamente o destinatário nos clientes.</p>
+                @endunless
             </div>
             <p class="help-block">Confirmar o comprador guarda o cliente atual. Se o comprador mudar depois, o destinatário mantém-se até ser revisto aqui.</p>
             <button type="submit" class="btn btn-primary">Guardar destinatário</button>
