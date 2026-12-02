@@ -41,6 +41,17 @@ class VehicleInvoiceRecipientController extends Controller
     public function store(Request $request, Vehicle $vehicle)
     {
         $this->authorizeAccess(true);
+        // The form uses one choice so a selected client cannot conflict with buyer mode.
+        // Existing API clients may continue sending mode and client_id.
+        if ($request->has('recipient_choice')) {
+            $choice = $request->validate([
+                'recipient_choice' => ['required', 'string', 'regex:/\A(?:unconfirmed|buyer|client:[1-9][0-9]*)\z/'],
+            ])['recipient_choice'];
+            $request->merge([
+                'mode' => str_starts_with($choice, 'client:') ? 'other' : $choice,
+                'client_id' => str_starts_with($choice, 'client:') ? substr($choice, 7) : null,
+            ]);
+        }
         $data = $request->validate([
             'mode' => ['required', Rule::in(['buyer', 'other', 'unconfirmed'])],
             'client_id' => ['exclude_unless:mode,other', 'required', 'integer', Rule::exists('clients', 'id')->whereNull('deleted_at')],
