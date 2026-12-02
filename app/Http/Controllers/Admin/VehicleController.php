@@ -944,18 +944,23 @@ class VehicleController extends Controller
     {
         abort_if(Gate::denies('vehicle_edit'), Response::HTTP_FORBIDDEN, '403 Forbidden');
 
-        $clientPayment = VehicleClientPayment::where('vehicle_id', $vehicle->id)->findOrFail($payment);
-        $approval = StandCashPaymentApproval::where('vehicle_client_payment_id', $clientPayment->id)->first();
+        DB::transaction(function () use ($vehicle, $payment): void {
+            // Same lock order as Stand approval/rejection: payment, then approval.
+            $clientPayment = VehicleClientPayment::where('vehicle_id', $vehicle->id)
+                ->whereKey($payment)->lockForUpdate()->firstOrFail();
+            $approval = StandCashPaymentApproval::where('vehicle_client_payment_id', $clientPayment->id)
+                ->lockForUpdate()->first();
 
-        if ($approval) {
-            if ($approval->cash_operation_id) {
-                AccountOperation::where('id', $approval->cash_operation_id)->delete();
+            if ($approval) {
+                if ($approval->cash_operation_id) {
+                    AccountOperation::where('id', $approval->cash_operation_id)->delete();
+                }
+
+                $approval->delete();
             }
 
-            $approval->delete();
-        }
-
-        $clientPayment->delete();
+            $clientPayment->delete();
+        });
 
         if ($request->expectsJson()) {
             return response()->json([
