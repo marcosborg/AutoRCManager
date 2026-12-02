@@ -9,6 +9,7 @@ use App\Models\CashCategory;
 use App\Models\Department;
 use App\Models\SaleClosureApproval;
 use App\Models\StandCashPaymentApproval;
+use App\Models\VehicleClientPayment;
 use App\Support\RolePreview;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -56,9 +57,9 @@ class StandCashPaymentApprovalController extends Controller
     public function approve(StandCashPaymentApproval $approval)
     {
         $this->authorizeApprovalAccess();
-        abort_if($approval->status !== StandCashPaymentApproval::STATUS_PENDING, Response::HTTP_UNPROCESSABLE_ENTITY, 'Validacao ja tratada.');
 
         DB::transaction(function () use ($approval): void {
+            $approval = $this->lockPendingApproval($approval);
             $approval->loadMissing(['payment.payment_method', 'vehicle.brand']);
             $payment = $approval->payment;
             abort_if(! $payment || $payment->trashed(), Response::HTTP_UNPROCESSABLE_ENTITY, 'Pagamento ja nao existe na viatura.');
@@ -91,14 +92,13 @@ class StandCashPaymentApprovalController extends Controller
     public function reject(Request $request, StandCashPaymentApproval $approval)
     {
         $this->authorizeApprovalAccess();
-        abort_if($approval->status !== StandCashPaymentApproval::STATUS_PENDING, Response::HTTP_UNPROCESSABLE_ENTITY, 'Validacao ja tratada.');
 
         $data = $request->validate([
             'rejection_reason' => ['required', 'string', 'max:1000'],
         ]);
 
         DB::transaction(function () use ($approval, $data): void {
-            $approval->loadMissing('payment');
+            $approval = $this->lockPendingApproval($approval);
 
             if ($approval->cash_operation_id) {
                 AccountOperation::where('id', $approval->cash_operation_id)->delete();
@@ -129,6 +129,21 @@ class StandCashPaymentApprovalController extends Controller
         });
 
         return back()->with('message', 'Validacao rejeitada. O pagamento foi removido da viatura e da conta do cliente.');
+    }
+
+    private function lockPendingApproval(StandCashPaymentApproval $approval): StandCashPaymentApproval
+    {
+        // Always lock payment before approval, including rejection and payment removal.
+        // Route-bound models can be stale by the time this transaction starts.
+        $payment = VehicleClientPayment::withTrashed()->whereKey($approval->vehicle_client_payment_id)
+            ->lockForUpdate()->first();
+        $current = StandCashPaymentApproval::withTrashed()->whereKey($approval->id)
+            ->lockForUpdate()->first();
+        abort_if(! $current || $current->trashed() || $current->status !== StandCashPaymentApproval::STATUS_PENDING,
+            Response::HTTP_UNPROCESSABLE_ENTITY, 'Validacao ja tratada.');
+        $current->setRelation('payment', $payment);
+
+        return $current;
     }
 
     private function authorizeApprovalAccess(): void
