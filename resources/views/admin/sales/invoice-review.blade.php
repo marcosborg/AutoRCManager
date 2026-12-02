@@ -63,6 +63,7 @@
                         @endif
                     </td>
                     <td>
+                        <a href="{{ route('admin.vehicles.documents.invoice-recipient', $vehicle) }}">Destinatário e fatura</a><br>
                         @can('vehicle_edit')
                             <a href="{{ route('admin.vehicles.edit', $vehicle) }}#vehicle-documents">Abrir ficha</a>
                         @elsecan('vehicle_show')
