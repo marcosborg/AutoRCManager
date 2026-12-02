@@ -105,6 +105,7 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'namespace' => 'Admin', 'mi
     Route::resource('brands', 'BrandController');
 
     // Vehicle
+    Route::get('vehicles/{vehicle}/delivery-review', 'VehicleDeliveryReviewController@show')->name('vehicles.delivery-review');
     Route::get('vehicles/{vehicle}/documents/invoice-recipient', 'VehicleInvoiceRecipientController@show')->name('vehicles.documents.invoice-recipient');
     Route::post('vehicles/{vehicle}/documents/invoice-recipient', 'VehicleInvoiceRecipientController@store')->name('vehicles.documents.invoice-recipient.store');
     Route::get('vehicles/{vehicle}/documents/{document}/followup', 'VehicleDocumentFollowupController@show')->name('vehicles.documents.followup');
