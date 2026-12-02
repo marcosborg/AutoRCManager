@@ -1589,6 +1589,10 @@
                                 </div>
                             @endif
                             <div role="tabpanel" class="tab-pane" id="vehicle-ownership-transfer">
+                                @if(!\App\Support\WorkshopPrivacy::restricted() && Gate::allows('vehicle_access') && Gate::allows('sale_access') && Gate::allows('vehicle_documents_area_access'))
+                                    <p><a class="btn btn-default" href="{{ route('admin.vehicles.delivery-review', $vehicle) }}">Conferir antes da entrega</a></p>
+                                @endif
+
                                 <h4>Transferência de Propriedade</h4>
                                 <hr>
                                 <div class="row">
@@ -2737,8 +2741,8 @@
         const form = document.getElementById('vehicle-edit-form');
         if (!form) return;
 
-        if (window.location.hash === '#vehicle-documents') {
-            $('a[href="#vehicle-documents"][data-toggle="tab"]').tab('show');
+        if (['#vehicle-documents', '#vehicle-preparation-sale', '#vehicle-ownership-transfer'].includes(window.location.hash)) {
+            $('a[href="' + window.location.hash + '"][data-toggle="tab"]').tab('show');
         }
 
         const submitButtons = Array.from(document.querySelectorAll('button[type="submit"][form="vehicle-edit-form"], #vehicle-edit-form button[type="submit"], #vehicle-floating-save-button'));
