@@ -7,5 +7,7 @@
     @can('part_order_access')<a class="btn btn-default" href="{{ route('admin.part-orders.index') }}">Encomendas de peças</a>@endcan
     @can('external_service_access')<a class="btn btn-default" href="{{ route('admin.external-services.index') }}">Serviços externos</a>@endcan
     <a class="btn btn-default" href="{{ route('admin.systemCalendar') }}">Calendário</a>
-</div></div></div>
+</div></div>
+@include('admin.partials.task-review')
+</div>
 @endsection

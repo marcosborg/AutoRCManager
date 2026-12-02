@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Models\CalendarTask;
 use App\Models\Client;
 use App\Models\GeneralState;
 use App\Models\PartOrder;
@@ -19,21 +18,13 @@ class HomeController
 {
     public function index()
     {
-        if (\App\Support\WorkshopPrivacy::restricted()) return view('admin.workshop-home');
+        $taskReview = app(\App\Services\DashboardTaskReviewService::class)->review(auth()->user());
+        if (\App\Support\WorkshopPrivacy::restricted()) return view('admin.workshop-home', compact('taskReview'));
         $today = Carbon::today();
         $startOfMonth = $today->copy()->startOfMonth()->format('Y-m-d');
         $endOfMonth = $today->copy()->endOfMonth()->format('Y-m-d');
         $startOfYear = $today->copy()->startOfYear()->format('Y-m-d');
         $endOfYear = $today->copy()->endOfYear()->format('Y-m-d');
-
-        $tasksToday = Schema::hasTable('calendar_tasks')
-            ? CalendarTask::query()
-                ->visibleTo(auth()->user())
-                ->whereNull('completed_at')
-                ->whereDate('due_date', '<=', $today->format('Y-m-d'))
-                ->orderBy('due_date')
-                ->get()
-            : collect();
 
         $stateChanges = VehicleStateTransfer::with(['vehicle.brand', 'from_general_state', 'to_general_state', 'user'])
             ->when(Schema::hasColumn('vehicle_state_transfers', 'checked_at'), fn ($query) => $query->whereNull('checked_at'))
@@ -153,7 +144,7 @@ class HomeController
             : collect();
 
         return view('home', compact(
-            'tasksToday',
+            'taskReview',
             'stateChanges',
             'business',
             'partOrderStats',
