@@ -172,36 +172,7 @@
 
     <div class="row">
         <div class="col-md-6">
-            <div class="panel panel-default">
-                <div class="panel-heading">
-                    Tarefas para hoje
-                    <a href="{{ route('admin.systemCalendar') }}" class="btn btn-xs btn-default pull-right">Calendario</a>
-                </div>
-                <div class="panel-body table-responsive">
-                    <table class="table table-striped table-hover">
-                        <thead>
-                            <tr>
-                                <th>Tarefa</th>
-                                <th>Data</th>
-                                <th>Notas</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($tasksToday as $task)
-                                <tr>
-                                    <td>{{ $task->title }}</td>
-                                    <td>{{ $task->due_date }}</td>
-                                    <td>{{ $task->notes ?: '-' }}</td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="3" class="text-center text-muted">Sem tarefas pendentes para hoje.</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+            @include('admin.partials.task-review')
         </div>
 
         <div class="col-md-6">
