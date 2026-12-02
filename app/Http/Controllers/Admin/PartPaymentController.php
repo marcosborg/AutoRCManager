@@ -19,7 +19,10 @@ class PartPaymentController extends Controller
     {
         abort_if(Gate::denies('part_payment_access'), Response::HTTP_FORBIDDEN, '403 Forbidden');
 
-        $request->validate(['export' => ['nullable', 'in:csv']]);
+        $request->validate([
+            'export' => ['nullable', 'in:csv'],
+            'agenda' => ['nullable', 'in:all,overdue,today,next7,later,undated'],
+        ]);
         \App\Support\AmountRange::validate($request);
 
         $query = PartPayment::with(['part_order.vehicle.brand', 'suplier', 'paid_by'])->orderByDesc('id');
@@ -35,9 +38,23 @@ class PartPaymentController extends Controller
             $query->where('suplier_id', $request->suplier_id);
         }
 
-        if ($request->boolean('overdue')) {
-            $query->whereDate('due_date', '<', now()->toDateString())->whereNotIn('payment_status', ['paid', 'cancelled']);
+        $agendaLabels = [
+            'all' => 'Todos os pagamentos', 'overdue' => 'Vencidos', 'today' => 'Hoje',
+            'next7' => 'Próximos 7 dias', 'later' => 'Depois dos 7 dias', 'undated' => 'Sem data',
+        ];
+        // Keep old overdue links working; an explicit agenda selection replaces that shortcut.
+        $agendaPeriod = $request->filled('agenda') ? $request->input('agenda') : ($request->boolean('overdue') ? 'overdue' : 'all');
+        $todayInPortugal = now('Europe/Lisbon');
+        $today = $todayInPortugal->toDateString();
+        $nextWeek = $todayInPortugal->copy()->addDays(7)->toDateString();
+        $agendaCounts = [];
+        if ($request->input('export') !== 'csv') {
+            foreach (array_keys($agendaLabels) as $period) {
+                $agendaCounts[$period] = $this->applyAgenda(clone $query, $period, $today, $nextWeek)->count();
+            }
         }
+        $this->applyAgenda($query, $agendaPeriod, $today, $nextWeek);
+        if ($agendaPeriod !== 'all') $query->reorder()->orderBy('due_date')->orderByDesc('id');
 
         if ($request->input('export') === 'csv') {
             return response()->streamDownload(function () use ($query) {
@@ -50,7 +67,7 @@ class PartPaymentController extends Controller
                     $status = PartPayment::STATUS_SELECT[$payment->payment_status] ?? $payment->payment_status;
                     if (preg_match('/^\s*[=+@-]/u', (string) $status)) $status = "'" . $status;
                     $row = [$payment->id, $payment->part_order_id, $supplier,
-                        number_format((float) $payment->amount, 2, ',', ''), $payment->due_date?->format('Y-m-d'),
+                        $payment->amount === null ? '' : number_format((float) $payment->amount, 2, ',', ''), $payment->due_date?->format('Y-m-d'),
                         $status, $payment->payment_date?->format('Y-m-d'),
                         PartPayment::METHOD_SELECT[$payment->payment_method] ?? $payment->payment_method,
                         PartPayment::CONDITION_SELECT[$payment->payment_condition] ?? $payment->payment_condition,
@@ -68,7 +85,22 @@ class PartPaymentController extends Controller
         $partPayments = $query->paginate(50)->appends($request->query());
         $supliers = Suplier::orderBy('name')->pluck('name', 'id');
 
-        return view('admin.partPayments.index', compact('partPayments', 'supliers'));
+        return view('admin.partPayments.index', compact('partPayments', 'supliers', 'agendaLabels', 'agendaPeriod', 'agendaCounts'));
+    }
+
+    private function applyAgenda($query, string $period, string $today, string $nextWeek)
+    {
+        if ($period === 'all') return $query;
+
+        // This is a read-only date grouping. The stored status and amount remain unchanged.
+        $query->whereNotIn('payment_status', ['paid', 'cancelled']);
+        return match ($period) {
+            'overdue' => $query->whereDate('due_date', '<', $today),
+            'today' => $query->whereDate('due_date', '=', $today),
+            'next7' => $query->whereDate('due_date', '>', $today)->whereDate('due_date', '<=', $nextWeek),
+            'later' => $query->whereDate('due_date', '>', $nextWeek),
+            'undated' => $query->whereNull('due_date'),
+        };
     }
 
     public function create(Request $request)
