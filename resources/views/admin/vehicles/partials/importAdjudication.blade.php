@@ -3,6 +3,7 @@
     $importDecisionAt = old('import_decision_at', optional(optional($importProcess)->decision_at)->format('Y-m-d\TH:i'));
     $importDeadline = optional(optional($importProcess)->deadline_at)->format('d/m/Y');
 @endphp
+@include('admin.vehicles.partials.import-progress-summary')
 <input type="hidden" name="import_process_present" value="1">
 
 <div class="alert alert-info">
