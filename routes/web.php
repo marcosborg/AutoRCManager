@@ -132,6 +132,7 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'namespace' => 'Admin', 'mi
     Route::post('vehicles/{vehicle}/documents/purchase-form/preview', 'VehiclePurchaseFormController@preview')->name('vehicles.documents.purchase.prepare');
     Route::get('vehicles/{vehicle}/documents/purchase-form/preview', 'VehiclePurchaseFormController@show')->name('vehicles.documents.purchase.preview');
     Route::get('vehicles/{vehicle}/documents/purchase-form/pdf', 'VehiclePurchaseFormController@pdf')->name('vehicles.documents.purchase.pdf');
+    Route::get('vehicles/location-review', 'VehicleLocationReviewController@index')->name('vehicles.locations.review');
     Route::get('vehicles/document-review', 'VehicleDocumentController@index')->name('vehicles.documents.review');
     Route::get('vehicles/license-review', 'VehicleLicenseReviewController@index')->name('vehicles.licenses.review');
     Route::post('vehicles/{vehicle}/license-review/foreign', 'VehicleLicenseReviewController@markForeign')->name('vehicles.licenses.foreign');
