@@ -305,6 +305,55 @@ class ImportAdjudicationManagementTest extends TestCase
         $this->assertFalse(CalendarTask::visibleTo($stand)->whereIn('id', [$managementTask->id, $workshopTask->id])->exists());
     }
 
+    public function test_import_summary_reads_saved_milestones_without_changing_process_or_tasks(): void
+    {
+        $admin = $this->userWithRole('Admin');
+        $vehicle = $this->adjudicationVehicle('FR-SUMMARY');
+        $process = app(VehicleImportProcessService::class)->sync($vehicle, $this->legalizationPayload(), $admin);
+        $before = $process->getRawOriginal();
+        $tasks = CalendarTask::where('vehicle_id', $vehicle->id)->get()->toArray();
+        $this->actingAs($admin)->get(route('admin.vehicles.edit', $vehicle))
+            ->assertOk()->assertSee('Resumo da importação')->assertSee('03/08/2026')
+            ->assertSee('Por confirmar')->assertSee('A existência do ficheiro não confirma');
+        $this->assertSame($before, $process->fresh()->getRawOriginal());
+        $this->assertSame($tasks, CalendarTask::where('vehicle_id', $vehicle->id)->get()->toArray());
+    }
+
+    public function test_import_summary_has_only_milestones_for_the_saved_decision(): void
+    {
+        $this->actingAs($this->userWithRole('Admin'));
+        $vehicle = $this->adjudicationVehicle('FR-SUMMARY-SCRAP');
+        $process = new VehicleImportProcess(['decision' => 'scrap', 'scrapped_at' => '2026-07-18 12:00:00']);
+        $this->view('admin.vehicles.partials.import-progress-summary', ['vehicle' => $vehicle, 'importProcess' => $process])
+            ->assertSee('Abate concluído')->assertSee('18/07/2026 12:00')
+            ->assertDontSee('Documentos enviados para agência')->assertDontSee('Nova matrícula recebida');
+        $this->view('admin.vehicles.partials.import-progress-summary', ['vehicle' => $vehicle, 'importProcess' => null])
+            ->assertSee('Por confirmar')->assertDontSee('Abate concluído');
+    }
+
+    public function test_import_summary_is_not_exposed_to_workshop_role(): void
+    {
+        $vehicle = $this->adjudicationVehicle('FR-SUMMARY-PRIV');
+        $this->actingAs($this->userWithRole('Chefe oficina'))
+            ->get(route('admin.vehicles.edit', $vehicle))->assertOk()->assertDontSee('Resumo da importação');
+    }
+
+    public function test_summary_counts_only_current_identified_dav_files(): void
+    {
+        $this->actingAs($this->userWithRole('Admin'));
+        \Illuminate\Support\Facades\Gate::define('vehicle_documents_area_access', fn () => true);
+        $vehicle = $this->adjudicationVehicle('FR-DAV-SUMMARY');
+        $dav = new \Spatie\MediaLibrary\MediaCollections\Models\Media(['id' => 1, 'collection_name' => 'dav', 'custom_properties' => []]);
+        $annulled = new \Spatie\MediaLibrary\MediaCollections\Models\Media(['id' => 2, 'collection_name' => 'dav', 'custom_properties' => ['document_annulment' => ['reason' => 'Teste']]]);
+        $unknown = new \Spatie\MediaLibrary\MediaCollections\Models\Media(['id' => 3, 'collection_name' => 'documents', 'custom_properties' => []]);
+        $vehicle->setRelation('media', collect([$dav, $annulled, $unknown]));
+        $this->view('admin.vehicles.partials.import-progress-summary', ['vehicle' => $vehicle, 'importProcess' => null])
+            ->assertSee('Ficheiro identificado: 1')->assertSee('não confirma a data de apresentação');
+        $vehicle->setRelation('media', collect([$annulled, $unknown]));
+        $this->view('admin.vehicles.partials.import-progress-summary', ['vehicle' => $vehicle, 'importProcess' => null])
+            ->assertSee('sem ficheiro identificado');
+    }
+
     private function legalizationPayload(): array
     {
         return [
