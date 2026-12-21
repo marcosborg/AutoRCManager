@@ -9,7 +9,9 @@
                         {{ trans('global.edit') }} {{ trans('cruds.client.title_singular') }}
                     </div>
                     <div class="panel-body">
-                        @php($buyerMissing = \App\Support\BuyerDataReview::missing($client->getAttributes()))
+                        @php
+                            $buyerMissing = \App\Support\BuyerDataReview::missing($client->getAttributes());
+                        @endphp
                         <div class="alert alert-info" data-buyer-data-review>
                             <strong>Conferência dos dados do cliente</strong>
                             @if(count($buyerMissing))
