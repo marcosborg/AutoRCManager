@@ -1,7 +1,13 @@
 @extends('layouts.admin')
 @section('content')
 <div class="content"><div class="panel panel-default"><div class="panel-heading">Peças de desmantelamento</div><div class="panel-body">
-@can('repair_edit')<p><a class="btn btn-success" href="{{ route('admin.dismantled-parts.create') }}">Registar peça</a></p>@endcan
+@can('repair_edit')<p>
+@if($origin && !$origin->trashed())
+<a class="btn btn-success" href="{{ route('admin.dismantled-parts.create', ['vehicle_id'=>$origin->id]) }}">Registar peça desta viatura</a>
+@else
+<a class="btn btn-success" href="{{ route('admin.dismantled-parts.create') }}">Registar peça</a>
+@endif
+</p>@endcan
 <form method="GET" class="form-inline"><label for="search">Pesquisar referência, peça ou matrícula</label> <input class="form-control" id="search" name="search" value="{{ request('search') }}">
 @if($origin)<input type="hidden" name="vehicle_id" value="{{ $origin->id }}">@endif
 <label for="filter_condition">Condição</label><select class="form-control" id="filter_condition" name="condition"><option value="">Todas</option>@foreach(App\Models\DismantledPart::CONDITIONS as $key=>$label)<option value="{{ $key }}" {{ request('condition')===$key?'selected':'' }}>{{ $label }}</option>@endforeach</select>

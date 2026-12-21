@@ -20,10 +20,12 @@ class DismantledPartController extends Controller {
  }
  public function create(Request $request){
   abort_unless(Gate::allows('repair_edit'),403);
+  $request->validate(['vehicle_id'=>['nullable','integer',Rule::exists('vehicles','id')->whereNull('deleted_at')], 'vehicle_search'=>['nullable','string','max:255']]);
   $search=trim((string)$request->query('vehicle_search',''));
   $vehicles=Vehicle::query()->when($search!=='',fn($q)=>$q->searchByLicense($search))->orderByDesc('id')->limit(25)->get();
-  if($request->old('vehicle_id')){$selected=Vehicle::find($request->old('vehicle_id'));if($selected)$vehicles=$vehicles->prepend($selected)->unique('id');}
-  return view('admin.dismantledParts.create',compact('vehicles','search'));
+  $selectedVehicleId=$request->old('vehicle_id',$request->input('vehicle_id'));
+  if($selectedVehicleId){$selected=Vehicle::find($selectedVehicleId);if($selected)$vehicles=$vehicles->prepend($selected)->unique('id');}
+  return view('admin.dismantledParts.create',compact('vehicles','search','selectedVehicleId'));
  }
  public function store(Request $request){
   abort_unless(Gate::allows('repair_edit'),403);
