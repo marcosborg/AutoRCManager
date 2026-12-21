@@ -17,6 +17,13 @@
                     {{ trans('cruds.client.title_singular') }} {{ trans('global.list') }}
                 </div>
                 <div class="panel-body">
+                    <div class="form-group" data-buyer-review-filter>
+                        <a class="btn {{ request()->boolean('incomplete') ? 'btn-default' : 'btn-primary' }}" href="{{ route('admin.clients.index') }}">Todos os clientes</a>
+                        <a class="btn {{ request()->boolean('incomplete') ? 'btn-primary' : 'btn-default' }}" href="{{ route('admin.clients.index', ['incomplete' => 1]) }}">Dados por completar</a>
+                        @if(request()->boolean('incomplete'))
+                            <p class="help-block">Fichas com nome, NIF ou dados da morada por preencher. Abra a ficha para conferir. Esta lista não valida a documentação nem altera os registos.</p>
+                        @endif
+                    </div>
                     <table class=" table table-bordered table-striped table-hover ajaxTable datatable datatable-Client">
                         <thead>
                             <tr>
@@ -214,7 +221,7 @@
     serverSide: true,
     retrieve: true,
     aaSorting: [],
-    ajax: "{{ route('admin.clients.index') }}",
+    ajax: "{!! route('admin.clients.index', request()->boolean('incomplete') ? ['incomplete' => 1] : []) !!}",
     columns: [
       { data: 'placeholder', name: 'placeholder' },
 { data: 'id', name: 'id' },
@@ -314,7 +321,7 @@ table.on('column-visibility.dt', function(e, settings, column, state) {
     serverSide: true,
     retrieve: true,
     aaSorting: [],
-    ajax: "{{ route('admin.clients.index') }}",
+    ajax: "{!! route('admin.clients.index', request()->boolean('incomplete') ? ['incomplete' => 1] : []) !!}",
     columns: [
       { data: 'placeholder', name: 'placeholder' },
       { data: 'id', name: 'id' },

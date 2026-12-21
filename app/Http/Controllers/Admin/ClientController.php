@@ -31,6 +31,9 @@ class ClientController extends Controller
 
         if ($request->ajax()) {
             $query = Client::with(['country', 'company_country', 'provenience'])->select(sprintf('%s.*', (new Client)->table));
+            if ($request->boolean('incomplete')) {
+                \App\Support\BuyerDataReview::incomplete($query);
+            }
             $table = Datatables::of($query);
 
             $table->addColumn('placeholder', '&nbsp;');
