@@ -269,6 +269,9 @@
             @endcan
             @can('vehicle_access')
                 <li><a href="{{ route('admin.vehicles.locations.review') }}"><i class="fa-fw fas fa-map-marker-alt"></i><span>Conferir locais</span></a></li>
+                @if(\App\Http\Controllers\Admin\VehiclePriceReviewController::canView())
+                    <li><a href="{{ route('admin.vehicles.prices.review') }}"><i class="fa-fw fas fa-tags"></i><span>Conferir preços</span></a></li>
+                @endif
                 <li class="{{ (request()->is("admin/vehicles") || request()->is("admin/vehicles/*")) && !request()->routeIs('admin.vehicles.documents.*') ? "active" : "" }}">
                     <a href="{{ route("admin.vehicles.index") }}">
                         <i class="fa-fw fas fa-car">
