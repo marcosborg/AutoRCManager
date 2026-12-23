@@ -9,8 +9,11 @@ class DismantledPartController extends Controller {
  public function index(Request $request){
   abort_unless(Gate::allows('repair_access'),403);
   $request->validate(['search'=>['nullable','string','max:255'],'condition'=>['nullable',Rule::in(array_keys(DismantledPart::CONDITIONS))],'location'=>['nullable','string','max:255'],'vehicle_id'=>['nullable','integer',Rule::exists('vehicles','id')]]);
+  \App\Support\AmountRange::validate($request);
   $origin=$request->filled('vehicle_id')?Vehicle::withTrashed()->findOrFail($request->vehicle_id):null;
   $parts=DismantledPart::with(['vehicle','createdBy'])
+   ->when($request->filled('amount_min'),fn($q)=>$q->where('value','>=',$request->input('amount_min')))
+   ->when($request->filled('amount_max'),fn($q)=>$q->where('value','<=',$request->input('amount_max')))
    ->when($origin,fn($q)=>$q->where('vehicle_id',$origin->id))
    ->when($request->filled('condition'),fn($q)=>$q->where('condition',$request->condition))
    ->when($request->filled('location'),fn($q)=>$q->where('location','like','%'.trim($request->location).'%'))
