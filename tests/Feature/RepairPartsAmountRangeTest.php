@@ -6,6 +6,35 @@ use Tests\TestCase;
 class RepairPartsAmountRangeTest extends TestCase
 {
     use DatabaseTransactions;
+    public function test_report_and_export_reject_invalid_periods_and_non_text_filters(): void
+    {
+        $role=Role::create(['title'=>uniqid('ReportValidation')]);
+        $role->permissions()->attach(Permission::firstOrCreate(['title'=>'repair_access'])->id);
+        $user=User::factory()->create();$user->roles()->attach($role);$this->actingAs($user);
+        $url=route('admin.repair-parts-report.index');
+        foreach([[],['export'=>'csv']] as $mode){
+            foreach([['date_from'=>'2026-02-30'],['date_to'=>'abc'],['date_from'=>'2026-12-10','date_to'=>'2026-12-01'],['supplier'=>['x']],['invoice_number'=>['x']],['name'=>['x']],['vehicle'=>['x']],['vehicle'=>str_repeat('x',101)]] as $invalid){
+                $this->getJson($url.'?'.http_build_query($mode+$invalid))->assertUnprocessable();
+            }
+        }
+        $this->from($url)->get($url.'?date_from=2026-12-10&date_to=2026-12-01')->assertRedirect($url)->assertSessionHasErrors(['date_to']);
+        $this->get($url)->assertOk()->assertSee('A data final deve ser igual ou posterior à inicial.');
+    }
+
+    public function test_date_boundaries_and_all_filters_agree_between_report_and_export_without_writes(): void
+    {
+        $role=Role::create(['title'=>uniqid('ReportDates')]);$role->permissions()->attach(Permission::firstOrCreate(['title'=>'repair_access'])->id);
+        $user=User::factory()->create();$user->roles()->attach($role);$this->actingAs($user);
+        $vehicle=\App\Models\Vehicle::create(['foreign_license'=>'REPORTDATES']);$repair=\App\Models\Repair::create(['vehicle_id'=>$vehicle->id]);
+        $supplier=uniqid('Period');$ids=[];
+        foreach(['2026-12-01','2026-12-10','2026-12-11'] as $date)$ids[]=RepairPart::create(['repair_id'=>$repair->id,'supplier'=>$supplier,'part_name'=>'Alternador','invoice_number'=>'FT-123','amount'=>25,'part_date'=>$date])->id;
+        $before=RepairPart::whereIn('id',$ids)->get()->toArray();
+        $params=['supplier'=>' '.$supplier.' ','vehicle'=>'REPORTDATES','name'=>'Alternador','invoice_number'=>'FT-123','date_from'=>'2026-12-01','date_to'=>'2026-12-10','amount_min'=>'25','amount_max'=>'25'];
+        $this->get(route('admin.repair-parts-report.index',$params))->assertOk()->assertViewHas('totalLines',2)->assertViewHas('totalAmount',50.0);
+        $csv=$this->get(route('admin.repair-parts-report.index',$params+['export'=>'csv']))->assertOk()->streamedContent();
+        $this->assertStringContainsString('2026-12-01',$csv);$this->assertStringContainsString('2026-12-10',$csv);$this->assertStringNotContainsString('2026-12-11',$csv);
+        $this->assertSame($before,RepairPart::whereIn('id',$ids)->get()->toArray());
+    }
     public function test_ranges_filter_rows_and_totals_without_writes(): void
     {
         $role = Role::create(['title' => uniqid('Range')]);

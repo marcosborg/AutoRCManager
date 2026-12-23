@@ -14,7 +14,23 @@ class RepairPartsReportController extends Controller
     {
         abort_if(Gate::denies('repair_access'), Response::HTTP_FORBIDDEN, '403 Forbidden');
         \App\Support\AmountRange::validate($request);
-        $request->validate(['export' => ['nullable', 'in:csv']]);
+        foreach (['supplier', 'invoice_number', 'name', 'vehicle'] as $field) {
+            if (is_string($request->input($field))) $request->merge([$field => trim($request->input($field))]);
+        }
+        $request->validate([
+            'export' => ['nullable', 'in:csv'],
+            'supplier' => ['nullable', 'string', 'max:255'],
+            'invoice_number' => ['nullable', 'string', 'max:255'],
+            'name' => ['nullable', 'string', 'max:255'],
+            'vehicle' => ['nullable', 'string', 'max:100'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => array_merge(['nullable', 'date_format:Y-m-d'], $request->filled('date_from') ? ['after_or_equal:date_from'] : []),
+        ], [
+            'date_from.date_format' => 'Indique uma data inicial válida.',
+            'date_to.date_format' => 'Indique uma data final válida.',
+            'date_to.after_or_equal' => 'A data final deve ser igual ou posterior à inicial.',
+            '*.string' => 'Preencha o filtro com texto.',
+        ]);
 
         $query = RepairPart::with(['repair.vehicle'])
             ->when($request->filled('amount_min'), fn ($q) => $q->where('amount', '>=', $request->input('amount_min')))

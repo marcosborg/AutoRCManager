@@ -8,6 +8,9 @@
                     Relatorio de pecas de oficina
                 </div>
                 <div class="panel-body">
+                    @if($errors->any())
+                        <div class="alert alert-danger" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
+                    @endif
                     <form method="GET" action="{{ route('admin.repair-parts-report.index') }}" class="row" style="margin-bottom:15px;">
                         <div class="col-md-2">
                             <label for="amount_min">Valor mínimo (€)</label>
