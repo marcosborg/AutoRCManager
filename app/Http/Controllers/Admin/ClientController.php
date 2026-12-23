@@ -28,11 +28,12 @@ class ClientController extends Controller
     public function index(Request $request)
     {
         abort_if(Gate::denies('client_access'), Response::HTTP_FORBIDDEN, '403 Forbidden');
+        $request->validate(['missing_field' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(\App\Support\BuyerDataReview::FIELDS))]]);
 
         if ($request->ajax()) {
             $query = Client::with(['country', 'company_country', 'provenience'])->select(sprintf('%s.*', (new Client)->table));
-            if ($request->boolean('incomplete')) {
-                \App\Support\BuyerDataReview::incomplete($query);
+            if ($request->boolean('incomplete') || $request->filled('missing_field')) {
+                \App\Support\BuyerDataReview::incomplete($query, $request->input('missing_field') ?: null);
             }
             $table = Datatables::of($query);
 

@@ -9,10 +9,14 @@ class BuyerDataReview
         'zip' => 'Código postal', 'location' => 'Localidade', 'country_id' => 'País',
     ];
 
-    public static function incomplete(\Illuminate\Database\Eloquent\Builder $query): void
+    public static function incomplete(\Illuminate\Database\Eloquent\Builder $query, ?string $field = null): void
     {
-        $query->where(function ($missing) {
-            foreach (array_keys(self::FIELDS) as $field) {
+        if ($field !== null && !array_key_exists($field, self::FIELDS)) {
+            throw new \InvalidArgumentException('Campo de conferência inválido.');
+        }
+        $fields = $field === null ? array_keys(self::FIELDS) : [$field];
+        $query->where(function ($missing) use ($fields) {
+            foreach ($fields as $field) {
                 $missing->orWhereNull($field);
                 if ($field !== 'country_id') {
                     $missing->orWhereRaw('TRIM(`'.$field.'`) = ?', ['']);

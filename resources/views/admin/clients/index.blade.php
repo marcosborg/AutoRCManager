@@ -18,9 +18,20 @@
                 </div>
                 <div class="panel-body">
                     <div class="form-group" data-buyer-review-filter>
-                        <a class="btn {{ request()->boolean('incomplete') ? 'btn-default' : 'btn-primary' }}" href="{{ route('admin.clients.index') }}">Todos os clientes</a>
-                        <a class="btn {{ request()->boolean('incomplete') ? 'btn-primary' : 'btn-default' }}" href="{{ route('admin.clients.index', ['incomplete' => 1]) }}">Dados por completar</a>
-                        @if(request()->boolean('incomplete'))
+                        <a class="btn {{ request()->boolean('incomplete') || request()->filled('missing_field') ? 'btn-default' : 'btn-primary' }}" href="{{ route('admin.clients.index') }}">Todos os clientes</a>
+                        <a class="btn {{ request()->boolean('incomplete') || request()->filled('missing_field') ? 'btn-primary' : 'btn-default' }}" href="{{ route('admin.clients.index', ['incomplete' => 1]) }}">Dados por completar</a>
+                        <form method="get" action="{{ route('admin.clients.index') }}" class="form-inline" style="margin-top:10px">
+                            <input type="hidden" name="incomplete" value="1">
+                            <label for="missing_field">Dado por preencher</label>
+                            <select class="form-control" id="missing_field" name="missing_field">
+                                <option value="">Qualquer dado</option>
+                                @foreach(App\Support\BuyerDataReview::FIELDS as $key => $label)
+                                    <option value="{{ $key }}" @selected(request('missing_field') === $key)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            <button class="btn btn-primary">Filtrar</button>
+                        </form>
+                        @if(request()->boolean('incomplete') || request()->filled('missing_field'))
                             <p class="help-block">Fichas com nome, NIF ou dados da morada por preencher. Abra a ficha para conferir. Esta lista não valida a documentação nem altera os registos.</p>
                         @endif
                     </div>
@@ -221,7 +232,7 @@
     serverSide: true,
     retrieve: true,
     aaSorting: [],
-    ajax: "{!! route('admin.clients.index', request()->boolean('incomplete') ? ['incomplete' => 1] : []) !!}",
+    ajax: {!! json_encode(route('admin.clients.index', request()->only('incomplete', 'missing_field'))) !!},
     columns: [
       { data: 'placeholder', name: 'placeholder' },
 { data: 'id', name: 'id' },
@@ -321,7 +332,7 @@ table.on('column-visibility.dt', function(e, settings, column, state) {
     serverSide: true,
     retrieve: true,
     aaSorting: [],
-    ajax: "{!! route('admin.clients.index', request()->boolean('incomplete') ? ['incomplete' => 1] : []) !!}",
+    ajax: {!! json_encode(route('admin.clients.index', request()->only('incomplete', 'missing_field'))) !!},
     columns: [
       { data: 'placeholder', name: 'placeholder' },
       { data: 'id', name: 'id' },

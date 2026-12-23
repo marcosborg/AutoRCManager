@@ -20,7 +20,7 @@ class BuyerDataReviewViewTest extends TestCase
         $source = file_get_contents(resource_path('views/admin/clients/index.blade.php'));
         token_get_all(app('blade.compiler')->compileString($source), TOKEN_PARSE);
         $this->assertStringContainsString('data-buyer-review-filter', $source);
-        $this->assertSame(2, substr_count($source, "ajax: \"{!! route('admin.clients.index', request()->boolean('incomplete')"));
+        $this->assertSame(2, substr_count($source, "request()->only('incomplete', 'missing_field')"));
     }
 
     public function test_missing_fields_are_grouped_so_existing_filters_and_soft_deletes_remain_effective(): void
