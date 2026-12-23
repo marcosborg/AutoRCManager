@@ -73,4 +73,24 @@ class DismantledPartAmountRangeTest extends TestCase
         }
         $this->actingAs(User::factory()->create())->get(route('admin.dismantled-parts.index',['amount_min'=>0]))->assertForbidden();
     }
+
+    public function test_export_includes_all_filtered_rows_and_safe_complete_history_without_writes(): void
+    {
+        $user=$this->actor(); $this->actingAs($user);
+        $origin=Vehicle::create(['foreign_license'=>'EXPORT-ORIGIN']);
+        for($i=0;$i<52;$i++) $this->part($origin,$user,'25.50',['reference'=>'=SUM(1;2)','notes'=>"Nota; com\nlinhas"]);
+        $this->part($origin,$user,'100.01');
+        $this->part($origin,$user,null);
+        $origin->delete();
+        $before=DismantledPart::orderBy('id')->get()->map->getAttributes()->all();
+        $response=$this->get(route('admin.dismantled-parts.index',['vehicle_id'=>$origin->id,'condition'=>'good','location'=>'Prateleira A','search'=>'Alternador','amount_min'=>'25,50','amount_max'=>'100','page'=>2,'export'=>'csv']))->assertOk()->assertDownload('pecas-desmantelamento.csv');
+        $stream=fopen('php://temp','w+');fwrite($stream,$response->streamedContent());rewind($stream);
+        $header=fgetcsv($stream,0,';', '"', '');$this->assertCount(12,$header);
+        $rows=[];while(($row=fgetcsv($stream,0,';', '"', ''))!==false)$rows[]=$row;fclose($stream);
+        $this->assertCount(52,$rows);
+        foreach($rows as $row){$this->assertSame('EXPORT-ORIGIN',$row[1]);$this->assertSame('Sim',$row[3]);$this->assertSame("'=SUM(1;2)",$row[4]);$this->assertSame('25,50',$row[8]);$this->assertSame("Nota; com\nlinhas",$row[9]);$this->assertSame($user->name,$row[10]);}
+        $this->assertSame($before,DismantledPart::orderBy('id')->get()->map->getAttributes()->all());
+        $this->getJson(route('admin.dismantled-parts.index',['export'=>'csv','amount_min'=>100,'amount_max'=>1]))->assertUnprocessable();
+        $this->actingAs(User::factory()->create())->get(route('admin.dismantled-parts.index',['export'=>'csv']))->assertForbidden();
+    }
 }

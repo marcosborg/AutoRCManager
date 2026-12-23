@@ -18,7 +18,20 @@ class DismantledPartController extends Controller {
    ->when($request->filled('condition'),fn($q)=>$q->where('condition',$request->condition))
    ->when($request->filled('location'),fn($q)=>$q->where('location','like','%'.trim($request->location).'%'))
    ->when($request->filled('search'),function($q)use($request){$s='%'.trim($request->search).'%';$q->where(fn($w)=>$w->where('reference','like',$s)->orWhere('description','like',$s)->orWhere('location','like',$s)->orWhereHas('vehicle',fn($v)=>$v->searchByLicense(trim($request->search))));})
-   ->latest('id')->paginate(50)->withQueryString();
+   ->latest('id');
+  if($request->query('export')==='csv'){
+   return response()->streamDownload(function()use($parts){
+    $out=fopen('php://output','w');fwrite($out,"\xEF\xBB\xBF");
+    fputcsv($out,['ID','Viatura de origem','Ficha de origem','Origem arquivada','Referência','Peça','Condição','Localização','Valor (€)','Notas','Registada por','Data de registo'],';', '"', '');
+    foreach($parts->lazy(500) as $part){
+     $row=[$part->id,$part->vehicle?->license ?: $part->vehicle?->foreign_license,$part->vehicle_id,$part->vehicle?->trashed()?'Sim':'Não',$part->reference,$part->description,DismantledPart::CONDITIONS[$part->condition]??$part->condition,$part->location,$part->value===null?'Por definir':number_format((float)$part->value,2,',',''),$part->notes,$part->createdBy?->name,$part->created_at->timezone('Europe/Lisbon')->format('d/m/Y H:i')];
+     $row=array_map(function($value){$value=(string)$value;return preg_match('/^[\s\p{Z}\x{FEFF}]*[=+@-]/u',$value)?"'".$value:$value;},$row);
+     fputcsv($out,$row,';', '"', '');
+    }
+    fclose($out);
+   },'pecas-desmantelamento.csv',['Content-Type'=>'text/csv; charset=UTF-8']);
+  }
+  $parts=$parts->paginate(50)->withQueryString();
   return view('admin.dismantledParts.index',compact('parts','origin'));
  }
  public function create(Request $request){
