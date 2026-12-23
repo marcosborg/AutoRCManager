@@ -45,7 +45,32 @@ class SalesController extends Controller
                 'to' => 'nullable|date_format:Y-m-d'.($request->filled('from') ? '|after_or_equal:from' : ''),
             ]);
             $filters = array_filter($filters, fn ($value) => $value !== null && $value !== '');
-            $vehicles = app(\App\Services\SalesInvoiceReviewService::class)->query($filters)->paginate(25)->withQueryString();
+            $query = app(\App\Services\SalesInvoiceReviewService::class)->query($filters);
+            if ($request->query('export') === 'csv') {
+                return response()->streamDownload(function () use ($query, $filters) {
+                    $out = fopen('php://output', 'w');
+                    fwrite($out, "\xEF\xBB\xBF");
+                    fputcsv($out, ['Ficha', 'Matrícula', 'Matrícula estrangeira', 'Modelo', 'Cliente', 'Data da venda', 'Estado atual', 'Âmbito da consulta', 'Faturado na ficha', 'Faturas identificadas (anexos)', 'Conferência'], ';', '"', '');
+                    foreach ($query->lazy(500) as $vehicle) {
+                        $checks = [];
+                        if (!$vehicle->is_invoiced) $checks[] = 'Marcação de faturado por confirmar';
+                        if (!$vehicle->sale_invoice_count) $checks[] = 'Fatura de venda por identificar ou anexar';
+                        $row = [$vehicle->id, $vehicle->license, $vehicle->foreign_license, $vehicle->model,
+                            $vehicle->client?->name ?? 'Por identificar', $vehicle->sale_date ?: 'Por confirmar',
+                            $vehicle->general_state?->name ?? 'Por confirmar',
+                            ($filters['scope'] ?? 'sold') === 'suspended' ? 'Venda suspensa — não concluída' : 'Vendidos',
+                            $vehicle->is_invoiced ? 'Sim' : 'Não', $vehicle->sale_invoice_count,
+                            $checks ? implode('. ', $checks).'.' : 'Marcação e anexo presentes.'];
+                        $row = array_map(function ($value) {
+                            $value = (string) $value;
+                            return preg_match('/^[\s\p{Z}\x{FEFF}]*[=+@-]/u', $value) ? "'".$value : $value;
+                        }, $row);
+                        fputcsv($out, $row, ';', '"', '');
+                    }
+                    fclose($out);
+                }, 'conferencia-faturacao-vendas.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+            }
+            $vehicles = $query->paginate(25)->withQueryString();
             $categories = \App\Services\SalesInvoiceReviewService::CATEGORIES;
             return view('admin.sales.invoice-review', compact('vehicles', 'filters', 'categories'));
         }

@@ -39,6 +39,7 @@
             <button class="btn btn-primary" type="submit">Filtrar</button>
             <a class="btn btn-default" href="{{ route('admin.sales.index', ['review' => 'invoice', 'scope' => $filters['scope'] ?? 'sold', 'reason' => ($filters['scope'] ?? 'sold') === 'suspended' ? 'all' : 'pending']) }}">Limpar filtros</a>
         </form>
+        <p style="margin-top:15px"><a class="btn btn-default" href="{{ route('admin.sales.index', array_merge($filters, ['review' => 'invoice', 'export' => 'csv'])) }}">Exportar todos os resultados</a> Inclui todas as viaturas dos filtros atuais, não apenas esta página. O ficheiro não confirma emissão fiscal nem pagamento.</p>
         <p style="margin-top:15px">{{ $vehicles->total() }} viatura(s) encontradas. Sem data de venda: aparecem quando não é aplicado um período.</p>
         <div class="table-responsive"><table class="table table-striped table-bordered">
             <thead><tr><th>Matrícula / viatura</th><th>Cliente</th><th>Data da venda</th><th>Estado atual</th><th>Faturado na ficha</th><th>Fatura identificada</th><th>Conferência</th><th>Abrir</th></tr></thead>

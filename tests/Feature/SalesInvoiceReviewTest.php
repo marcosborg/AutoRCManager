@@ -122,4 +122,31 @@ class SalesInvoiceReviewTest extends TestCase
         $r->assertDontSee(route('admin.vehicles.edit', $v));
         $this->assertCount(1, $this->review(['search' => $prefix, 'page' => 2])->viewData('vehicles')->items());
     }
+
+    public function test_export_includes_all_filtered_rows_and_keeps_invoice_evidence_separate(): void
+    {
+        $this->actingAs($this->user());
+        $prefix=uniqid('EXPINV');
+        $rows=[];
+        for($i=0;$i<26;$i++){
+            $v=$this->vehicle('VENDIDO STAND',['license'=>$prefix.$i,'model'=>'=1+1','sale_date'=>'2026-11-10','is_invoiced'=>$i===0]);
+            if($i===1)$this->file($v,['document_classification'=>['type'=>'sale_invoice']]);
+            $rows[]=$v;
+        }
+        $this->vehicle('VENDIDO SALVADOS',['license'=>$prefix.'OTHER']);
+        $before=collect($rows)->map(fn($v)=>$v->fresh()->getAttributes())->all();$audit=AuditLog::count();
+        $response=$this->get(route('admin.sales.index',['review'=>'invoice','search'=>$prefix,'category'=>'stand','from'=>'2026-11-01','to'=>'2026-11-30','page'=>2,'export'=>'csv']))->assertOk()->assertDownload('conferencia-faturacao-vendas.csv');
+        $stream=fopen('php://temp','w+');fwrite($stream,$response->streamedContent());rewind($stream);
+        $this->assertCount(11,fgetcsv($stream,0,';', '"', ''));
+        $export=[];while(($row=fgetcsv($stream,0,';', '"', ''))!==false)$export[$row[0]]=$row;fclose($stream);
+        $this->assertCount(26,$export);
+        $this->assertSame('Sim',$export[$rows[0]->id][8]);$this->assertSame('0',$export[$rows[0]->id][9]);
+        $this->assertSame('Não',$export[$rows[1]->id][8]);$this->assertSame('1',$export[$rows[1]->id][9]);
+        $this->assertSame("'=1+1",$export[$rows[0]->id][3]);
+        $this->assertSame($before,collect($rows)->map(fn($v)=>$v->fresh()->getAttributes())->all());$this->assertSame($audit,AuditLog::count());
+        $suspended=$this->vehicle('VENDA SUSPENSA',['license'=>$prefix.'SUSP']);
+        $csv=$this->get(route('admin.sales.index',['review'=>'invoice','search'=>$suspended->license,'scope'=>'suspended','reason'=>'all','export'=>'csv']))->assertOk()->streamedContent();
+        $this->assertStringContainsString('Venda suspensa — não concluída',$csv);
+        $this->actingAs($this->user(['vehicle_access','sale_access']))->get(route('admin.sales.index',['review'=>'invoice','export'=>'csv']))->assertForbidden();
+    }
 }
