@@ -85,4 +85,30 @@ class VehicleLocationReviewTest extends TestCase
         $groups = app(VehicleLocationReviewService::class)->build(false);
         $this->assertEmpty(array_filter($groups, fn ($g) => str_starts_with($g['source'], 'consignment')));
     }
+
+    public function test_export_preserves_exact_sources_and_names_and_honours_selected_group_and_permissions(): void
+    {
+        $role=Role::create(['title'=>uniqid('Location export ')]);
+        $role->permissions()->attach(\App\Models\Permission::firstOrCreate(['title'=>'vehicle_access'])->id);
+        $user=User::factory()->create();$user->roles()->attach($role);$this->actingAs($user);
+        $one=Vehicle::create(['storage_location'=>' =LOCAL CSV','foreign_license'=>'EXPORTLOC1']);
+        $two=Vehicle::create(['storage_location'=>'OTHER CSV','foreign_license'=>'EXPORTLOC2']);
+        $unit=OperationalUnit::create(['name'=>'UNIT CSV','code'=>'UC'.uniqid(),'is_internal'=>true]);
+        foreach([1,2] as $i)VehicleLocation::create(['vehicle_id'=>$one->id,'operational_unit_id'=>$unit->id,'starts_at'=>now()->subDay()]);
+        \App\Models\VehicleConsignment::create(['vehicle_id'=>$one->id,'from_unit_id'=>$unit->id,'to_unit_name'=>'SECRET CONSIGN CSV','status'=>'active','starts_at'=>now()->subDay()]);
+        $before=$one->fresh()->getAttributes();
+        $groups=collect(app(VehicleLocationReviewService::class)->build(false));$group=$groups->firstWhere('name',' =LOCAL CSV');
+        $url=route('admin.vehicles.locations.review');
+        $response=$this->get($url.'?export=csv&group='.$group['id'])->assertOk()->assertDownload('conferencia-locais.csv');
+        $stream=fopen('php://temp','w+');fwrite($stream,$response->streamedContent());rewind($stream);
+        $this->assertCount(7,fgetcsv($stream,0,';', '"', ''));$row=fgetcsv($stream,0,';', '"', '');
+        $this->assertSame("' =LOCAL CSV",$row[1]);$this->assertSame((string)$one->id,$row[2]);$this->assertSame('EXPORTLOC1',$row[4]);$this->assertFalse(fgetcsv($stream,0,';', '"', ''));fclose($stream);
+        $all=$this->get($url.'?export=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString('EXPORTLOC2',$all);$this->assertStringNotContainsString('SECRET CONSIGN CSV',$all);
+        $this->assertSame(2,substr_count($all,'EXPORTLOC1')); // Storage + distinct unit, not duplicated by overlapping rows.
+        $this->assertSame($before,$one->fresh()->getAttributes());
+        $this->getJson($url.'?export=invalid')->assertUnprocessable();
+        $this->get($url.'?export=csv&group='.str_repeat('0',64))->assertNotFound();
+        $this->actingAs(User::factory()->create())->get($url.'?export=csv')->assertForbidden();
+    }
 }
