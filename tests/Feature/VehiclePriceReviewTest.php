@@ -97,4 +97,26 @@ class VehiclePriceReviewTest extends TestCase
         $this->assertSame($before,collect($rows)->map(fn($v)=>$v->fresh()->getAttributes())->all());
         $this->actingAs(User::factory()->create())->get($url)->assertForbidden();
     }
+
+    public function test_pvp_range_is_inclusive_handles_legacy_formats_and_preserves_export_filters(): void
+    {
+        $this->actingAs($this->admin());
+        $rows=[];
+        foreach(['9.999,99 €','10 000,00','0',null,'por definir','10000.01'] as $i=>$pvp){
+            $rows[]=Vehicle::create(['foreign_license'=>'PVPRANGE'.$i,'destination_company'=>'freerent','minimum_price'=>'0','pvp'=>$pvp]);
+        }
+        $base=['license'=>'PVPRANGE','company'=>'freerent'];
+        $range=$base+['amount_min'=>'9999,99','amount_max'=>'10000'];
+        $this->get(route('admin.vehicles.prices.review',$range))->assertOk()
+            ->assertViewHas('vehicles',fn($v)=>$v->pluck('id')->all()===[$rows[0]->id,$rows[1]->id]);
+        $this->get(route('admin.vehicles.prices.review',$base+['amount_max'=>'0']))->assertOk()
+            ->assertViewHas('vehicles',fn($v)=>$v->pluck('id')->all()===[$rows[2]->id]);
+        $csv=$this->get(route('admin.vehicles.prices.review',$range+['export'=>'csv']))->assertOk()->streamedContent();
+        $this->assertStringContainsString('PVPRANGE0',$csv);$this->assertStringContainsString('PVPRANGE1',$csv);
+        foreach([2,3,4,5] as $i)$this->assertStringNotContainsString('PVPRANGE'.$i,$csv);
+        foreach([['amount_min'=>10,'amount_max'=>1],['amount_min'=>-1],['amount_max'=>['5']],['amount_max'=>'abc']] as $invalid){
+            $this->getJson(route('admin.vehicles.prices.review',$base+$invalid))->assertUnprocessable();
+        }
+        $this->assertSame('9.999,99 €',$rows[0]->fresh()->getRawOriginal('pvp'));
+    }
 }

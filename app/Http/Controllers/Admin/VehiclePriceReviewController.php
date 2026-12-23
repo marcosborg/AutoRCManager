@@ -23,9 +23,12 @@ class VehiclePriceReviewController extends Controller
     {
         abort_unless(self::canView(), 403);
         $companies = Vehicle::DESTINATION_COMPANIES + ['unassigned' => 'Sem empresa definida'];
+        AmountRange::validate($request);
         $filters = $request->validate([
             'license' => ['nullable', 'string', 'max:50'],
             'company' => ['nullable', Rule::in(array_keys($companies))],
+            'amount_min' => ['nullable', 'numeric', 'min:0'],
+            'amount_max' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $stock = Vehicle::inStock()->select(['id', 'license', 'foreign_license', 'model', 'destination_company'])
@@ -38,6 +41,7 @@ class VehiclePriceReviewController extends Controller
         if ($request->filled('company')) {
             $stock->forDestinationCompany($filters['company']);
         }
+        AmountRange::apply($stock, $request, 'pvp');
 
         $vehicles = DB::query()->fromSub($stock->toBase(), 'stock')
             ->where('blank_minimum', 1)->orWhere('minimum_amount', 0)

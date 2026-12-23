@@ -5,6 +5,7 @@
     <p>Viaturas em stock com preço mínimo em branco ou a 0 €, ou com PVP abaixo do mínimo. A comparação usa o PVP registado na ficha.</p>
     <div class="panel panel-default">
         <div class="panel-body">
+            @if($errors->any())<div class="alert alert-danger" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
             <form method="get" class="form-inline" action="{{ route('admin.vehicles.prices.review') }}">
                 <label for="license">Matrícula</label>
                 <input class="form-control" id="license" name="license" maxlength="50" value="{{ $filters['license'] ?? '' }}">
@@ -15,9 +16,14 @@
                         <option value="{{ $key }}" @selected(($filters['company'] ?? '') === $key)>{{ $name }}</option>
                     @endforeach
                 </select>
+                <label for="amount_min">PVP mínimo (€)</label>
+                <input class="form-control" id="amount_min" name="amount_min" inputmode="decimal" value="{{ $filters['amount_min'] ?? '' }}">
+                <label for="amount_max">PVP máximo (€)</label>
+                <input class="form-control" id="amount_max" name="amount_max" inputmode="decimal" value="{{ $filters['amount_max'] ?? '' }}">
                 <button class="btn btn-primary">Filtrar</button>
                 <a class="btn btn-default" href="{{ route('admin.vehicles.prices.review') }}">Limpar</a>
             </form>
+            <p class="help-block">Os limites incluem o valor indicado. Quando preenche um limite, as viaturas sem PVP definido ficam de fora.</p>
             <p style="margin-top:10px"><a class="btn btn-default" href="{{ route('admin.vehicles.prices.review', array_merge($filters, ['export' => 'csv'])) }}">Exportar todos os resultados</a> O ficheiro inclui todas as viaturas dos filtros atuais, não apenas esta página.</p>
         </div>
         <div class="panel-heading"><strong>Viaturas a conferir ({{ $vehicles->total() }})</strong></div>
