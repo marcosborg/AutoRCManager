@@ -78,4 +78,23 @@ class VehiclePriceReviewTest extends TestCase
         $this->actingAs($this->admin())->getJson($url.'?company=invalid')->assertUnprocessable();
         $this->get($url.'?license=NO-RESULT-29')->assertOk()->assertSee('Não há viaturas a conferir');
     }
+
+    public function test_export_respects_stock_company_and_license_filters_beyond_one_page_without_writes(): void
+    {
+        $rows=[];
+        for($i=0;$i<32;$i++) $rows[]=Vehicle::create(['foreign_license'=>'EXPORTPRICE'.sprintf('%03d',$i),'model'=>'=1+1','destination_company'=>'freerent','minimum_price'=>'10.000,00 €','pvp'=>'9.999,99']);
+        Vehicle::create(['foreign_license'=>'EXPORTPRICE-OTHER','destination_company'=>'auto_rafael','minimum_price'=>'0']);
+        Vehicle::create(['foreign_license'=>'EXPORTPRICE-SOLD','destination_company'=>'freerent','minimum_price'=>'0','sale_date'=>now()->format(config('panel.date_format'))]);
+        Vehicle::create(['foreign_license'=>'EXPORTPRICE-OK','destination_company'=>'freerent','minimum_price'=>'100','pvp'=>'100']);
+        $before=collect($rows)->map(fn($v)=>$v->fresh()->getAttributes())->all();
+        $url=route('admin.vehicles.prices.review',['license'=>'EXPORTPRICE','company'=>'freerent','page'=>2,'export'=>'csv']);
+        $response=$this->actingAs($this->admin())->get($url)->assertOk()->assertDownload('conferencia-precos.csv');
+        $stream=fopen('php://temp','w+');fwrite($stream,$response->streamedContent());rewind($stream);
+        $this->assertCount(8,fgetcsv($stream,0,';', '"', ''));
+        $export=[];while(($row=fgetcsv($stream,0,';', '"', ''))!==false)$export[]=$row;fclose($stream);
+        $this->assertCount(32,$export);
+        foreach($export as $row){$this->assertSame("'=1+1",$row[3]);$this->assertSame('10000,00',$row[5]);$this->assertSame('9999,99',$row[6]);$this->assertSame('PVP abaixo do mínimo',$row[7]);}
+        $this->assertSame($before,collect($rows)->map(fn($v)=>$v->fresh()->getAttributes())->all());
+        $this->actingAs(User::factory()->create())->get($url)->assertForbidden();
+    }
 }

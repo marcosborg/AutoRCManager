@@ -43,7 +43,31 @@ class VehiclePriceReviewController extends Controller
             ->where('blank_minimum', 1)->orWhere('minimum_amount', 0)
             ->orWhereColumn('advertised_amount', '<', 'minimum_amount')
             ->orderByRaw('CASE WHEN advertised_amount < minimum_amount THEN 0 ELSE 1 END')
-            ->orderBy('license')->orderBy('id')->paginate(30)->appends($filters);
+            ->orderBy('license')->orderBy('id');
+
+        if (!$request->is('api/v1/backoffice/*') && $request->query('export') === 'csv') {
+            return response()->streamDownload(function () use ($vehicles, $companies) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, ['Ficha', 'Matrícula', 'Matrícula estrangeira', 'Modelo', 'Empresa de destino', 'Preço mínimo (€)', 'PVP (€)', 'Motivo'], ';', '"', '');
+                foreach ($vehicles->lazy(500) as $vehicle) {
+                    $missing = $vehicle->blank_minimum || (float) $vehicle->minimum_amount === 0.0;
+                    $row = [$vehicle->id, $vehicle->license, $vehicle->foreign_license, $vehicle->model,
+                        $companies[$vehicle->destination_company] ?? $companies['unassigned'],
+                        $missing ? '' : number_format($vehicle->minimum_amount, 2, ',', ''),
+                        $vehicle->advertised_amount === null ? '' : number_format($vehicle->advertised_amount, 2, ',', ''),
+                        $missing ? 'Mínimo por preencher' : 'PVP abaixo do mínimo'];
+                    $row = array_map(function ($value) {
+                        $value = (string) $value;
+                        return preg_match('/^[\s\p{Z}\x{FEFF}]*[=+@-]/u', $value) ? "'".$value : $value;
+                    }, $row);
+                    fputcsv($out, $row, ';', '"', '');
+                }
+                fclose($out);
+            }, 'conferencia-precos.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+
+        $vehicles = $vehicles->paginate(30)->appends($filters);
 
         if ($request->is('api/v1/backoffice/*')) {
             return response()->json($vehicles);

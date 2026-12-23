@@ -18,6 +18,7 @@
                 <button class="btn btn-primary">Filtrar</button>
                 <a class="btn btn-default" href="{{ route('admin.vehicles.prices.review') }}">Limpar</a>
             </form>
+            <p style="margin-top:10px"><a class="btn btn-default" href="{{ route('admin.vehicles.prices.review', array_merge($filters, ['export' => 'csv'])) }}">Exportar todos os resultados</a> O ficheiro inclui todas as viaturas dos filtros atuais, não apenas esta página.</p>
         </div>
         <div class="panel-heading"><strong>Viaturas a conferir ({{ $vehicles->total() }})</strong></div>
         <div class="table-responsive">
