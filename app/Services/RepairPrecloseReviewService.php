@@ -22,17 +22,31 @@ class RepairPrecloseReviewService
             'pending' => ! in_array($task->status, ['completed', 'cancelled'], true),
             'url' => $this->link('workshop_planning_edit', 'admin.workshop-interventions.edit', $task->id),
         ]);
-        $parts = $repair->parts->map(function ($part) {
+        $parts = [];
+        $recovered = [];
+        $canSeeOrigin = Gate::allows('repair_access');
+        $repair->parts->whereNotNull('dismantled_part_id')->loadMissing('dismantledPart.vehicle');
+        foreach ($repair->parts as $part) {
+            $label = $part->part_name ?: 'Peça por identificar';
+            $origin = $part->dismantled_part_id ? $part->dismantledPart?->vehicle : null;
             $missing = [];
             if ($part->amount === null) {
                 $missing[] = 'Valor por confirmar';
             }
-            if (trim((string) $part->invoice_number) === '') {
+            if ($origin && $canSeeOrigin) {
+                $recovered[] = [
+                    'label' => $label,
+                    'origin' => $origin->license ?: ($origin->foreign_license ?: 'Ficha #'.$origin->id),
+                ];
+            }
+            if (! $origin && trim((string) $part->invoice_number) === '') {
                 $missing[] = 'Número de fatura por confirmar';
             }
 
-            return ['id' => $part->id, 'label' => $part->part_name ?: 'Peça por identificar', 'missing' => $missing];
-        })->filter(fn ($row) => count($row['missing']) > 0)->values()->all();
+            if ($missing) {
+                $parts[] = ['id' => $part->id, 'label' => $label, 'missing' => $missing];
+            }
+        }
 
         $orders = ['allowed' => Gate::allows('part_order_access'), 'repair' => [], 'vehicle' => []];
         if ($orders['allowed']) {
@@ -93,7 +107,7 @@ class RepairPrecloseReviewService
                 'pending' => $tasks->where('pending', true)->values()->all(),
                 'other' => $tasks->where('pending', false)->values()->all(),
             ],
-            'parts' => ['total_count' => $repair->parts->count(), 'rows' => $parts],
+            'parts' => ['total_count' => $repair->parts->count(), 'rows' => $parts, 'recovered' => $recovered],
             'orders' => $orders,
             'services' => $services,
         ];

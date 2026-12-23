@@ -1674,6 +1674,9 @@
                                                         <tbody>
                                                             @forelse(($repairParts ?? []) as $index => $part)
                                                                 <tr>
+                                                                    @if(!empty($part['dismantled_part_id']) || (!empty($part['id']) && $repair->parts->firstWhere('id', $part['id'])?->dismantled_part_id))
+                                                                        @include('admin.repairs.partials.recoveredPartFields')
+                                                                    @else
                                                                     <td>
                                                                         <input type="hidden" name="repair_parts[{{ $index }}][id]" value="{{ $part['id'] ?? '' }}">
                                                                         <input class="form-control" type="text" name="repair_parts[{{ $index }}][supplier]" value="{{ $part['supplier'] ?? '' }}">
@@ -1690,6 +1693,7 @@
                                                                     <td>
                                                                         <input class="form-control" type="number" step="0.01" min="0" name="repair_parts[{{ $index }}][amount]" value="{{ $part['amount'] ?? '' }}">
                                                                     </td>
+                                                                    @endif
                                                                     <td class="text-center">
                                                                         @if(!empty($part['id']))
                                                                             <label><input type="checkbox" data-cancel-part name="repair_parts[{{ $index }}][cancel]" value="1" {{ !empty($part['cancel']) ? 'checked' : '' }}> Anular peça #{{ $part['id'] }}</label>
@@ -1725,6 +1729,20 @@
                                                     </table>
                                                 </div>
                                                 <button type="button" class="btn btn-xs btn-primary" id="add-repair-part-row">Adicionar peça</button>
+                                                @can('repair_access')
+                                                    <button type="button" class="btn btn-xs btn-default" id="add-recovered-part" @disabled($availableRecoveredParts->isEmpty())>Adicionar peça recuperada</button>
+                                                    @if($availableRecoveredParts->isEmpty())
+                                                        <small>Sem peças disponíveis de outras viaturas.</small>
+                                                    @else
+                                                        <small>Escolha a peça e indique o custo, mesmo que seja 0 €.</small>
+                                                        <template id="recovered-part-row">
+                                                            <tr>
+                                                                @include('admin.repairs.partials.recoveredPartFields', ['index' => 0, 'part' => []])
+                                                                <td class="text-center"><button type="button" class="btn btn-xs btn-danger js-remove-repair-part" aria-label="Remover linha">&times;</button></td>
+                                                            </tr>
+                                                        </template>
+                                                    @endif
+                                                @endcan
                                                 <p class="help-block">Pode corrigir as linhas existentes ou marcar Anular e indicar o motivo. A anulação só é aplicada ao gravar; o registo e os valores anteriores ficam no histórico.</p>
                                                 @include('admin.repairs.partials.partHistory')
                                                 @if($errors->has('repair_parts'))
@@ -2081,12 +2099,27 @@ Dropzone.options.checkoutDropzone = {
         function reindexRows() {
             const rows = tableBody.querySelectorAll('tr');
             rows.forEach(function (row, idx) {
-                row.querySelectorAll('input').forEach(function (input) {
+                row.querySelectorAll('input[name], select[name]').forEach(function (input) {
                     const field = input.getAttribute('name').replace(/^repair_parts\[\d+\]\[(.+)\]$/, '$1');
                     input.setAttribute('name', 'repair_parts[' + idx + '][' + field + ']');
                 });
             });
         }
+
+        function showRecoveredName(select) {
+            select.closest('tr').querySelector('[data-recovered-name]').textContent =
+                select.selectedOptions[0]?.dataset.description || '';
+        }
+        tableBody.querySelectorAll('[data-recovered-part]').forEach(showRecoveredName);
+        tableBody.addEventListener('change', function (event) {
+            if (event.target.matches('[data-recovered-part]')) showRecoveredName(event.target);
+        });
+        document.getElementById('add-recovered-part')?.addEventListener('click', function () {
+            const row = document.getElementById('recovered-part-row').content.firstElementChild.cloneNode(true);
+            tableBody.appendChild(row);
+            reindexRows();
+            row.querySelector('select').focus();
+        });
 
         function buildRow() {
             const row = document.createElement('tr');

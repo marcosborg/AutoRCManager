@@ -11,6 +11,11 @@
         <table class="table table-condensed table-bordered">
             <thead><tr><th>Campo</th><th>Antes</th><th>Depois</th></tr></thead>
             <tbody>
+            @can('repair_access')
+                @if(($change['before']['dismantled_part_id'] ?? null) !== ($change['after']['dismantled_part_id'] ?? null))
+                    <tr><td>Peça de desmantelamento</td><td>{{ $change['before']['dismantled_part_id'] ?? '—' }}</td><td>{{ $change['after']['dismantled_part_id'] ?? '—' }}</td></tr>
+                @endif
+            @endcan
             @foreach(\App\Services\RepairPartService::FIELDS as $field => $label)
                 @if(($change['before'][$field] ?? null) !== ($change['after'][$field] ?? null))
                     <tr><td>{{ $label }}</td><td>{{ $change['before'][$field] ?? '—' }}</td><td>{{ $change['after'][$field] ?? '—' }}</td></tr>

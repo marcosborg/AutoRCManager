@@ -14,6 +14,8 @@ class RepairPart extends Model
 
     public $table = 'repair_parts';
 
+    protected $hidden = ['dismantled_part_id', 'dismantledPart'];
+
     protected $casts = [
         'part_date' => 'date',
         'amount' => 'decimal:2',
@@ -38,6 +40,11 @@ class RepairPart extends Model
     protected function serializeDate(DateTimeInterface $date)
     {
         return $date->format('Y-m-d H:i:s');
+    }
+
+    public function dismantledPart()
+    {
+        return $this->belongsTo(DismantledPart::class);
     }
 
     public function repair()

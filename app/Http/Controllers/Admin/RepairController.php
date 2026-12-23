@@ -26,6 +26,8 @@ use App\Models\AuditLog;
 use App\Support\LicensePlate;
 use App\Support\RolePreview;
 use Carbon\Carbon;
+use App\Models\DismantledPart;
+use App\Models\RepairPart;
 use Gate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -563,6 +565,13 @@ class RepairController extends Controller
 
         $currentIsOpen = RepairStatus::isOpen($repair->repair_state_id, $repair->getRawOriginal('repair_finished_at'));
         $canCreateNewIntervention = ! RepairRules::hasOpenRepairs($repair->vehicle_id) || ! $currentIsOpen;
+        $availableRecoveredParts = collect();
+        if (Gate::allows('repair_access')) {
+            $availableRecoveredParts = DismantledPart::with('vehicle:id,license,foreign_license')
+                ->whereHas('vehicle')->where('vehicle_id', '!=', $repair->vehicle_id)
+                ->whereNotIn('id', RepairPart::select('dismantled_part_id')->whereNotNull('dismantled_part_id'))
+                ->orderBy('description')->get(['id', 'vehicle_id', 'description', 'reference']);
+        }
         $repairPartsRevision = app(RepairPartService::class)->revision($repair);
         $repairPartsHistory = AuditLog::where('description', 'repair_part:changed')->where('properties->repair_id', $repair->id)->orderByDesc('id')->limit(50)->get();
         $repairParts = old('repair_parts', $repair->parts
@@ -571,6 +580,7 @@ class RepairController extends Controller
             ->map(function ($part) {
                 return [
                     'id' => $part->id,
+                    'dismantled_part_id' => $part->dismantled_part_id,
                     'supplier' => $part->supplier,
                     'invoice_number' => $part->invoice_number,
                     'part_date' => optional($part->part_date)->format('Y-m-d'),
@@ -658,6 +668,7 @@ class RepairController extends Controller
             'vehicleRepairs',
             'canCreateNewIntervention',
             'repairParts',
+            'availableRecoveredParts',
             'repairPartsRevision',
             'repairPartsHistory',
             'workLogs',
@@ -676,6 +687,10 @@ class RepairController extends Controller
         DB::transaction(function () use ($request, $repair) {
             if ($request->has('repair_parts') || $request->has('repair_parts_revision')) {
                 app(RepairPartService::class)->sync($repair, $request->input('repair_parts') ?? [], $request->input('repair_parts_revision'));
+            }
+            if ((int) $request->vehicle_id !== (int) $repair->vehicle_id
+                && $repair->parts()->whereHas('dismantledPart', fn ($query) => $query->where('vehicle_id', $request->vehicle_id))->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['repair_parts' => 'A viatura de destino é a origem de uma das peças recuperadas.']);
             }
             $repair->update($request->all());
         });

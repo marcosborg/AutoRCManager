@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\DismantledPart;
 use App\Models\Repair;
 use App\Models\RepairPart;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 class RepairPartService
@@ -54,8 +56,12 @@ class RepairPartService
                     $value = trim((string) ($row[$field] ?? ''));
                     $values[$field] = $value === '' ? null : ($field === 'amount' ? number_format((float) $value, 2, '.', '') : $value);
                 }
-                if (! array_filter($values, fn ($value) => $value !== null)) continue;
+
                 $part = ! empty($row['id']) ? $parts->get($row['id']) : new RepairPart(['repair_id' => $repair->id]);
+                if ($part->dismantled_part_id || isset($row['dismantled_part_id'])) {
+                    $this->prepareRecoveredPart($repair, $part, $row, $values);
+                }
+                if (! array_filter($values, fn ($value) => $value !== null)) continue;
                 $before = $part->exists ? $this->snapshot($part) : null;
                 $part->fill($values);
                 if (! $part->exists || $part->isDirty()) {
@@ -75,9 +81,38 @@ class RepairPartService
         });
     }
 
+    private function prepareRecoveredPart(Repair $repair, RepairPart $part, array $row, array &$values): void
+    {
+        $id = (int) ($row['dismantled_part_id'] ?? $part->dismantled_part_id);
+        if ($part->exists && $id !== (int) $part->dismantled_part_id) {
+            throw ValidationException::withMessages(['repair_parts' => 'Anule a linha anterior antes de substituir a peça.']);
+        }
+        if (! $part->exists) {
+            abort_unless(Gate::allows('repair_access') && Gate::allows('repair_edit'), 403);
+            // Lock the inventory row even when no application exists yet.
+            $item = DismantledPart::whereKey($id)->lockForUpdate()->first();
+            if (! $item || ! $item->vehicle || (int) $item->vehicle_id === (int) $repair->vehicle_id) {
+                throw ValidationException::withMessages(['repair_parts' => 'Selecione uma peça com origem noutra viatura.']);
+            }
+            if (RepairPart::where('dismantled_part_id', $id)->lockForUpdate()->first()) {
+                throw ValidationException::withMessages(['repair_parts' => 'Esta peça já está aplicada numa reparação.']);
+            }
+            $part->dismantled_part_id = $id;
+            $values['part_name'] = $item->description;
+        } else {
+            $values['part_name'] = $part->part_name;
+        }
+        if (! preg_match('/^\d{1,10}(?:\.\d{1,2})?$/D', trim((string) ($row['amount'] ?? '')))) {
+            throw ValidationException::withMessages(['repair_parts' => 'Indique o custo da peça recuperada, mesmo que seja 0 €.']);
+        }
+        $values['supplier'] = $part->supplier;
+        $values['invoice_number'] = $part->invoice_number;
+    }
+
     private function snapshot(RepairPart $part): array
     {
         return [
+            'dismantled_part_id' => $part->dismantled_part_id,
             'supplier' => $part->supplier, 'invoice_number' => $part->invoice_number,
             'part_date' => $part->part_date?->format('Y-m-d'), 'part_name' => $part->part_name,
             'amount' => $part->amount === null ? null : number_format((float) $part->amount, 2, '.', ''),

@@ -8,6 +8,14 @@
             <li><strong>Tarefas:</strong> {{ count($precloseReview['tasks']['pending']) }} por concluir; {{ count($precloseReview['tasks']['other']) }} concluída(s) ou cancelada(s).</li>
             <li><strong>Peças e serviços lançados manualmente:</strong> {{ count($precloseReview['parts']['rows']) }} de {{ $precloseReview['parts']['total_count'] }} registo(s) com valor ou número de fatura por confirmar.</li>
         </ul>
+        @if(!empty($precloseReview['parts']['recovered']))
+            <h5>Peças recuperadas</h5>
+            <ul>
+                @foreach($precloseReview['parts']['recovered'] as $piece)
+                    <li>{{ $piece['label'] }} — Viatura de origem <strong>{{ $piece['origin'] }}</strong></li>
+                @endforeach
+            </ul>
+        @endif
         <details>
             <summary>Consultar tarefas e lançamentos desta reparação</summary>
             <h5>Tarefas por concluir</h5>
